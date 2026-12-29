@@ -1,0 +1,53 @@
+name: Android build from phone
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm test
+      - name: Build release APK with a private signing key or a temporary test APK
+        env:
+          KEY: ${{ secrets.PIXEL_JKS_BASE64 }}
+          PASS: ${{ secrets.PIXEL_JKS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export STORE_FILE="$RUNNER_TEMP/pixel.jks"
+          export STORE_PASSWORD_FILE="$RUNNER_TEMP/pixel-pass"
+          trap 'rm -f "$STORE_FILE" "$STORE_PASSWORD_FILE"' EXIT
+          if [[ -n "$KEY" && -n "$PASS" ]]; then
+            printf '%s' "$KEY" | base64 --decode > "$STORE_FILE"
+            printf '%s\n' "$PASS" > "$STORE_PASSWORD_FILE"
+            file=DraBornCraft2D-Pixel.apk
+          else
+            openssl rand -hex 24 > "$STORE_PASSWORD_FILE"
+            keytool -genkeypair -keystore "$STORE_FILE" -storetype JKS -storepass:file "$STORE_PASSWORD_FILE" -keypass:file "$STORE_PASSWORD_FILE" -keyalg RSA -keysize 2048 -alias draborncraft2d -validity 45 -dname 'CN=Preview'
+            file=Pixel-TEST.apk
+          fi
+          unset KEY PASS
+          android/build.sh
+          mkdir package
+          cp android/out/DraBornCraft2D-Pixel.apk "package/$file"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: package/*.apk
+          retention-days: 5
+
