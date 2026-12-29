@@ -10,7 +10,7 @@ const read=(k,def=null)=>{try{return JSON.parse(localStorage.getItem('dbc1.'+k))
 const save=(k,v)=>{try{localStorage.setItem('dbc1.'+k,JSON.stringify(v))}catch{toast('Cihaz depolaması dolu.')}}
 const server=location.hostname==='localhost'||location.hostname==='127.0.0.1'?'http://'+location.hostname+':8790':'https://dbcraft-pixel-v1.draborneagle.workers.dev'
 const repo='https://github.com/DrabornEagle/DraBornCraft2D-Pixel'
-const site='https://www.draborneagle.com/DraBornCraft2D-Pixel/'
+
 const native=location.hostname==='appassets.androidplatform.net'
 let look=read('hero',defaultLook),draft,full=read('full',false),atlas,stage,toastTimer,screen='',volume=read('volume',.48),muted=read('mute',false),track=-1,music,effects=read('effects',true),audioCtx
 let world,player,sim,socket,user,token=read('session',''),me,owner,connecting=false,mode='home',mapBiome=0,mark,selected,goTo,selectedId,worldTime=0,lastSent=0,lastMove='',lastSave=0,autoSave=true
@@ -18,10 +18,10 @@ let stick={x:0,y:0},down=new Set(),held=false,touchAttack=null,frameTime=0,activ
 const em=el('embers'),brush=em.getContext('2d')
 const fireflies=Array.from({length:108},(_,i)=>({x:Math.random(),y:Math.random(),r:Math.random(),c:i%4===0?'#7ffff2':'#ffd66a'}))
 function embers(t){
- const W=em.width,H=em.height
+ const W=em.width,H=em.height*(em.width/em.height<=.6?.72:1)
  brush.clearRect(0,0,W,H)
  for(const [i,f] of fireflies.entries()){
-  const v=t*(.018+f.r*.03)+f.y,u=v%1,k=i<41
+  const v=t*(.018+f.r*.03)+f.y,u=v%1,k=i<41&&W>H*1.36
   const x=k?W*(.879+(.5-f.x)*(.006+.1*u)+.009*Math.sin(t+f.x*10)):W*f.x+Math.cos(v*7)*18
   const y=k?H*(.735-u*.25):H*(1-u)
   brush.globalAlpha=(.55+.43*Math.sin(v*13+i))*(k?1-u:.84)
@@ -67,7 +67,7 @@ function header(){
 header()
 async function ping(){
  try{const res=await fetch(server+'/health',{cache:'no-store',signal:AbortSignal.timeout(6000)});net=(await res.json()).version===1}catch{net=false}
- el('version').classList.toggle('off',!net);set('status',net?'Sunucu çevrimiçi':'Çevrimdışı')
+ el('version').classList.toggle('off',!net);set('status',latest?'Yeni sürüm mevcut':net?'Sunucu çevrimiçi':'Çevrimdışı')
 }
 ping()
 addEventListener('online',ping);addEventListener('offline',ping)
@@ -299,7 +299,7 @@ function currentTarget(){
 }
 function hud(){
  const p=player,b=p.b,r=world.realms[b],f=fold(r,b)
- const bar=(icon,value,max,c)=>`<div class="bar">${glyph(icon)}<div><i style="width:${value*100/max}%;background:${c}"></i></div><span>${Math.ceil(value)}</span></div>`
+ const bar=(icon,value,max,c)=>`<div class="bar">${glyph(icon)}<div><i style="width:${Math.round(value*100/max)}%;background:${c}"></i></div><span>${Math.ceil(value)}</span></div>`
  set('bars',bar(Heart,p.life,maxHP(p),'#f46155')+bar(Apple,p.food,100,'#ffb74c')+bar(Zap,p.st,100,'#46e5c0'))
  set('place',`<b>${realms[b].name} · ${f?'2D':'2.5D'}</b><small>${glyph(isNight(world)?Moon:Sun)} ${world.day}. gün ${socket?' · '+Object.keys(world.people).length+'/5':''}</small>`)
  el('boss').hidden=!r.awake
@@ -336,7 +336,7 @@ function control(t){
 function loop(time){
  requestAnimationFrame(loop)
  time/=1000;const dt=clamp(time-frameTime,0,.1);frameTime=time
- if(mode==='home'){embers(time);return}
+ if(mode==='home'){if(!screen)embers(time);return}
  if(!world)return
  control(time)
  if(!screen&&mode==='game'&&sim){
@@ -349,7 +349,7 @@ function loop(time){
  const theme=world.realms[player.b].awake?2+player.b:1
  if(theme!==track)playTheme(theme)
 }
-function resetControls(){stick.x=stick.y=0;held=false;down.clear();goTo=null;touchAttack=null;$('#stick div').style.transform=''}
+function resetControls(){stick.x=stick.y=0;held=false;joyId=null;drag=null;down.clear();goTo=null;touchAttack=null;$('#stick div').style.transform=''}
 document.addEventListener('visibilitychange',()=>{saveWorld();resetControls();if(track>=0)playTheme(track)})
 addEventListener('pagehide',saveWorld)
 addEventListener('blur',resetControls)
@@ -389,7 +389,7 @@ function joystick(e){
  $('#stick div').style.transform=`translate(${x/m*83}%,${y/m*83}%)`
 }
 addEventListener('pointermove',e=>{
- if(e.pointerId===joyId)joystick(e)
+ if(e.pointerId===joyId&&mode==='game'&&!screen)joystick(e)
  if(e.pointerId===drag?.id){
   stage.mapYaw=drag.yaw+(drag.x-e.clientX)*.009;stage.mapEl=clamp(drag.el+(e.clientY-drag.y)*.006,.32,1.46)
  }

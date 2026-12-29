@@ -67,7 +67,7 @@ export class EagleLobby extends DurableObject{
       const u=this.auth(m.key)
       if(!u)return socket.close(4001,'Tekrar giriş yap.')
       const host=m.friend?this.peers.get(m.friend):null
-      if(m.friend&&(!host||!u.friends.includes(m.friend)))return socket.close(4002,'Arkadaşın oyunda değil.')
+      if(m.friend&&(!host||!u.friends.includes(m.friend)||m.friend===u.name))return socket.close(4002,'Arkadaşın oyunda değil.')
       const owner=host?.owner||u.name
       if(!this.rooms.has(owner)){
        const w=this.db.get('w:'+owner)||createWorld(crypto.getRandomValues(new Uint32Array(1))[0])
@@ -78,7 +78,11 @@ export class EagleLobby extends DurableObject{
       this.evict(u.name)
       this.rooms.set(owner,sim)
       if(Object.keys(sim.w.people).length>80&&!sim.w.people[u.name])return socket.close(4003,'Dünya kayıt sınırı.')
+      const prior=sim.w.people[u.name]
+      if(!u.profile){u.profile=crypto.randomUUID();this.saveUser(u)}
+      if(prior?.profile&&prior.profile!==u.profile)delete sim.w.people[u.name]
       const p=sim.connect(u.name,lookOf(m.look))
+      p.profile=u.profile
       if(host){const leader=sim.w.people[m.friend];p.x=leader.x;p.z=leader.z;p.b=leader.b;p.inv=2}
       peer={socket,name:u.name,owner,sim,last:Date.now(),start:Date.now(),count:0,expires:u.expires}
       this.peers.set(u.name,peer);clearTimeout(timer)
@@ -122,17 +126,27 @@ export class EagleLobby extends DurableObject{
   if(!u)return fail('Oturum açman gerekiyor.',401)
   if(action==='logout'){this.db.delete('s:'+m.key);this.evict(u.name);return json({})}
   if(action==='me')return json(this.info(u))
+  if(action==='deleteSelf'){
+   if(typeof m.password!=='string'||m.password.length>96||stat.n>75)return fail('Parola gerekli.',403)
+   const proof=await hash(m.password,u.salt)
+   if(!crypto.subtle.timingSafeEqual(buf.encode(proof),buf.encode(u.proof))||!this.auth(m.key))return fail('Parola geçersiz.',403)
+   const self=this.auth(m.key)
+   if(self.friends.length||self.pending.length||self.sent?.length||this.rooms.has(self.name)||this.peers.has(self.name))return fail('Dünyayı ve arkadaşlıkları kapat.')
+   this.db.delete('w:'+u.name);this.db.delete('u:'+u.name);this.db.delete('s:'+m.key)
+   return json({deleted:true})
+  }
   const v=idOK(name)&&this.getUser(name)
   if(!v||name===u.name)return fail('Bu gezgin bulunamadı.')
   if(action==='add'){
-   if(v.pending.length>=50||v.friends.length>=50||u.friends.length>=50)return fail('Arkadaş sınırı dolu.')
-   if(!u.friends.includes(name)&&!v.pending.includes(u.name))v.pending.push(u.name)
+   u.sent??=[];if(v.pending.length>=50||v.friends.length>=50||u.friends.length>=50||u.sent.length>=50)return fail('Arkadaş sınırı dolu.')
+   if(!u.friends.includes(name)&&!v.pending.includes(u.name)){v.pending.push(u.name);u.sent.push(name)}
   }else if(action==='accept'&&u.pending.includes(name)){
    if(u.friends.length>=50||v.friends.length>=50)return fail('Arkadaş sınırı dolu.')
    u.pending=u.pending.filter(n=>n!==name);v.pending=v.pending.filter(n=>n!==u.name)
+   u.sent=(u.sent||[]).filter(n=>n!==name);v.sent=(v.sent||[]).filter(n=>n!==u.name)
    u.friends.push(name);v.friends.push(u.name)
   }else if(action==='remove'){
-   for(const f of ['pending','friends']){u[f]=u[f].filter(n=>n!==name);v[f]=v[f].filter(n=>n!==u.name)}
+   for(const f of ['pending','friends','sent']){u[f]=(u[f]||[]).filter(n=>n!==name);v[f]=(v[f]||[]).filter(n=>n!==u.name)}
   }else return fail('Geçersiz işlem.')
   this.saveUser(u);this.saveUser(v);return json(this.info(u))
  }
@@ -147,7 +161,7 @@ export class EagleLobby extends DurableObject{
   for(const [owner,sim] of this.rooms){
    sim.tick(.1)
    if(Math.round(sim.w.t*10)%200===0)this.db.put('w:'+owner,sim.w)
-   const snapshot={...sim.w,people:Object.fromEntries([...sim.input.keys()].map(name=>[name,sim.w.people[name]]))}
+   const snapshot={...sim.w,people:Object.fromEntries([...sim.input.keys()].map(name=>[name,(({profile,...p})=>p)(sim.w.people[name])]))}
    const data=JSON.stringify({w:snapshot,events:sim.events.splice(0)},(_,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)
    for(const name of sim.input.keys()){
     const p=this.peers.get(name)

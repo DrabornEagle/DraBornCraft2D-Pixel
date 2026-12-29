@@ -60,7 +60,7 @@ function terrain(b,atlas){
    const wallX=(m[0]+n[0])-x-.5,wallZ=(m[2]+n[2])-z-.5
    const adjacent=Math.abs(wallX)<21&&Math.abs(wallZ)<extent(wallX)
    // Front face for the side-scrolling cutaway.
-   if(!adjacent||m===d&&z===0)tile([[m[0],-3,m[2]],[n[0],-3,n[2]],n,m],48+b,.7)
+   if(!adjacent||m===d&&z===0)tile([[m[0],-6,m[2]],[n[0],-6,n[2]],n,m],48+b,.7)
   }
  }
  for(const [name,data,size] of [['position',pts,3],['uv',uv,2],['color',colors,3]])geo.setAttribute(name,new T.Float32BufferAttribute(data,size))
@@ -74,9 +74,9 @@ function water(b){
   fragmentShader:`uniform vec3 tone;uniform float time;varying vec2 v;
   void main(){
    vec2 p=floor(v*12.)/12.;
-   float k=sin(3.*p.y+time+sin(p.x*.83))*cos(p.x*1.7+p.y+time*.65);
+   float k=sin(4.*p.y+time+sin(p.x*.83)+sin(p.y*1.37))*cos(p.x*1.7+p.y+time*.65+sin(p.y*11.));
    vec3 c=tone*(.69+.22*smoothstep(.0,.08,k)+.35*smoothstep(.45,.58,k));
-   if(k>.962)c+=vec3(.48);
+   if(k>.98)c+=vec3(.35);
    gl_FragColor=vec4(c,1.);
    #include <colorspace_fragment>
   }`,side:T.DoubleSide})
@@ -188,8 +188,8 @@ export class Stage{
   let a=this.avatars.get(p.name),sig=JSON.stringify([p.gear,p.look])
   if(a&&a.sig!==sig){this.remove(p.name);a=null}
   if(!a){
-   const sprite=new T.Sprite(new T.SpriteMaterial({alphaTest:.35,transparent:false}))
-   sprite.center.set(.5,.05);this.scene.add(sprite)
+   const sprite=new T.Sprite(new T.SpriteMaterial({alphaTest:.35,transparent:true,depthTest:false,depthWrite:false}))
+   sprite.renderOrder=8;sprite.center.set(.5,.05);this.scene.add(sprite)
    a={sprite,sig,texture:{},x:p.x,z:p.z,dir:1};this.avatars.set(p.name,a)
   }
   const {sprite}=a,dist=Math.hypot(a.x-p.x,a.z-p.z),t=dist>4?1:Math.min(1,dt*17)
@@ -231,13 +231,13 @@ export class Stage{
   const D=this.depth
   this.yaw=map?this.mapYaw:.66*(1-D)
   this.elevation=map?this.mapEl:mix(.655,.035,D)
-  let h=map?Math.max(38,55*H/W)/this.zoom:Math.max(10,Math.min(18,15*H/W))+(r.awake?1.85:0)
+  let h=map?Math.max(36,51*H/W)/this.zoom:Math.max(10,Math.min(18,15*H/W))+(r.awake?3.18:0)
   if(map)h*=1.16
   const cx=map?this.panX:p.x,cz=map?this.panZ:p.z
   this.cx=mix(this.cx,cx,Math.abs(cx-this.cx)>7?1:Math.min(1,dt*12));this.cz=mix(this.cz,cz,Math.abs(cz-this.cz)>7?1:Math.min(1,dt*12))
   const cam=this.cam
   this.unit=H/h;cam.top=h/2;cam.bottom=-h/2;cam.left=-h*W/H/2;cam.right=-cam.left
-  const cy=map?-.65:height(this.cx,this.cz,b)+.62+.81*D
+  const cy=map?-.65:height(this.cx,this.cz,b)+.62+.81*D+(r.awake?1.12:0)
   this.shake=Math.max(0,(this.shake||0)-dt)
   const focus=new T.Vector3(this.cx+this.shake*(Math.random()-.5),cy,this.cz)
   cam.position.setFromSphericalCoords(75,Math.PI/2-this.elevation,this.yaw).add(focus)
@@ -258,14 +258,19 @@ export class Stage{
    const terrain=['tree','rock','reed','bush','ore','coal','ice'].includes(k)
    if(map&&this.filter!=='all'&&!(this.filter==='gates'?key:this.filter==='wild'?terrain:!key&&!terrain))continue
    const x=o.x,z=o.z*(1-D)
+   // Lane resources sit behind gates and combatants while the world folds.
+   const bg=D>.6&&terrain
+   const distant=bg&&Math.abs(o.z)>3
+   const laneScale=bg?(distant?.52:.84):1
    if(!visible(x,z,6))continue
-   const fade=!map&&(k==='tree'||k==='tent'||k==='gate')&&((x-p.x)*Math.sin(this.yaw)+(z-p.z)*Math.cos(this.yaw))>-.06&&Math.abs((x-p.x)*Math.cos(this.yaw)-(z-p.z)*Math.sin(this.yaw))<1.2&&Math.hypot(x-p.x,z-p.z)<4
-   const s=scales[k]*(isBoss?1+(r.phase-1)*.12+Math.min(.55,r.absorbed*.034):k==='tree'?(.8+o.id%7*.05)*(1-D*.38):1)*(map?.78:1)
+   const fade=!map&&!bg&&(k==='tree'||k==='tent'||k==='gate')&&((x-p.x)*Math.sin(this.yaw)+(z-p.z)*Math.cos(this.yaw))>-.06&&Math.abs((x-p.x)*Math.cos(this.yaw)-(z-p.z)*Math.sin(this.yaw))<1.2&&Math.hypot(x-p.x,z-p.z)<4
+   const s=scales[k]*laneScale*(isBoss?1+(r.phase-1)*.12+Math.min(.55,r.absorbed*.034):k==='tree'?(.8+o.id%7*.05)*(1-D*.38):1)*(map?.78:1)
    const y=height(x,z,b)+(isBoss?.46+Math.sin(time*2)*.17:k==='mob'?.12+.1*Math.sin(time*6):.04)
-   const attr=map?0:D*((o.id%5||0)*.07)
+   const attr=map?0:bg?(distant?2.1+Math.abs(o.z)*.08:1.2):D*((o.id%5||0)*.07)
    const tilt=k==='tree'?.024*Math.sin(time*1.4+x):k==='mob'?.09*Math.sin(time*6):isBoss?Math.sin(time*1.7)*.035:0
-   const brightness=isBoss&&r.flash>.02||o.hurt>0?2.75:k==='fire'?1.6+.55*Math.sin(time*9):1
-   this.sprite(slot(o,b),x,y,z-attr,s,brightness,fade?.4:1,tilt)
+   const brightness=isBoss&&r.flash>.02||o.hurt>0?2.75:k==='fire'?1.6+.55*Math.sin(time*9):distant?.61:1
+   const forward=isBoss&&!map?1.32:0
+   this.sprite(slot(o,b),x+forward*Math.sin(this.yaw),y+forward*Math.tan(this.elevation)*(map?0:1),z-attr+forward*Math.cos(this.yaw),s,brightness,fade?.4:1,tilt)
    if(!map||s>2)this.shadow(x,z,s*.51)
    const [sx,sy]=this.point(x,y+s*.34,z)
    const label=k==='gate'?realms[o.to].name:isBoss?realms[b].boss:labels[k]
@@ -302,7 +307,7 @@ export class Stage{
     g.restore()
     for(let i=0;i<10;i++){g.fillStyle=o.k==='gate'?palette[o.to]:'#ffd35b';g.fillRect(sx+k*.5*Math.cos(time+i*8),sy-((time*.6+i*.381)%1)*k*1.5,3,3)}
    }
-   if(key&&!(o.k==='boss'&&r.awake&&!map))this.label(label,sx,top-3,o.k==='gate'?palette[o.to]:'#ffe39c',map)
+   if(key&&!(o.k==='boss'&&r.awake&&!map)&&top>22)this.label(label,sx,top-3,o.k==='gate'?palette[o.to]:'#ffe39c',map)
    if(o.k==='mob'){g.fillStyle='#4d1d2d';g.fillRect(sx-15,sy-19,30,4);g.fillStyle='#ff6b52';g.fillRect(sx-15,sy-19,30*o.hp/(26+8*b),4)}
    if(map&&!key){g.fillStyle=o.k==='mob'?'#ff684e':o.k==='tree'?'#9affb1':'#fafde2';g.fillRect(sx-1,sy-1,3,3)}
   }

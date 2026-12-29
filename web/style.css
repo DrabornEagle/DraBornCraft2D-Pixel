@@ -224,3 +224,12 @@ kbd{font:inherit;color:#fff3c6;border:1px solid #93a7b282;border-radius:4px;padd
  .panorama{background-position:78% center}
 }
 
+@media(max-aspect-ratio:3/5) and (min-height:695px){
+ .panorama{height:72%;background-position:75% center;mask-image:linear-gradient(black 68%,transparent 100%)}
+ .mast{top:49%}
+ .subtitle{background:linear-gradient(90deg,transparent,#04152588,transparent)}
+}
+@media(orientation:landscape) and (max-height:440px){
+ #toast{bottom:6px;left:50%;max-width:56vw;font-size:14px}
+ .brand{letter-spacing:1px}
+}
