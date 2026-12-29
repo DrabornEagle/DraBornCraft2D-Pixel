@@ -1,0 +1,35 @@
+name: Publish a signed Android release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag, such as v0.1
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Verify the uploaded build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,3}$ ]]
+          git fetch --no-tags origin "refs/heads/builds/$TAG"
+          for file in DraBornCraft2D-Pixel.apk SHA256SUMS.txt notes.md; do
+            git show "FETCH_HEAD:$file" > "$file"
+          done
+          sha256sum -c SHA256SUMS.txt
+          apk="DraBornCraft2D-Pixel.apk"
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$bt" verify --print-certs "$apk" | grep -F 'SHA-256 digest: 334c8bb4716e101b93c861bee4477da62ea51a7fd07390601fda107d247d86ea'
+          "$(dirname "$bt")/aapt" dump badging "$apk" | grep -F "versionName='${TAG#v}'"
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "DraBornCraft 2D Pixel $TAG" --notes-file notes.md "$apk" SHA256SUMS.txt
