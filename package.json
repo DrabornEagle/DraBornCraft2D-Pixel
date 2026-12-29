@@ -1,0 +1,40 @@
+{
+  "name": "draborncraft2d-pixel",
+  "version": "0.1.0",
+  "description": "",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node build.mjs",
+    "dev": "node build.mjs dev",
+    "check": "node test/browser.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DrabornEagle/DraBornCraft2D-Pixel.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/DrabornEagle/DraBornCraft2D-Pixel/issues"
+  },
+  "homepage": "https://github.com/DrabornEagle/DraBornCraft2D-Pixel#readme",
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/rajdhani": "^6.0.0",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "miniflare": "^4.20260730.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}
